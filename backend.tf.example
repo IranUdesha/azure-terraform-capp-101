@@ -1,0 +1,10 @@
+terraform {
+  backend "azurerm" {
+    # Replace with your own remote state backend values.
+    subscription_id      = "00000000-0000-0000-0000-000000000000"
+    resource_group_name  = "rg-terraform-state"
+    storage_account_name = "stterraformstate"
+    container_name       = "tfstate"
+    key                  = "azure-terraform-capp-101.terraform.tfstate"
+  }
+}

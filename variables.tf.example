@@ -1,0 +1,99 @@
+# Example variable values for this project.
+# Terraform does not auto-load this file name.
+# Copy to terraform.tfvars (kept local / gitignored) or pass with -var-file.
+
+environment_type       = "dev"
+
+resource_group_name    = "rg-capp-portfolio-dev"
+vnet_name              = "vnet-capp-portfolio-dev"
+vnet_address_space     = ["10.10.0.0/16"]
+location               = "southeastasia"
+
+subnets = {
+  "GatewaySubnet" = "10.10.0.0/24"
+  "web-tier"      = "10.10.1.0/24"
+  "capp-tier"     = "10.10.4.0/24"
+}
+
+con_app_environment_name = "capp-env-dev"
+backend_app_name         = "backend-app"
+frontend_app_name        = "frontend-app"
+
+# Optional overrides for backend non-secret environment values.
+backend_env = {
+  ENVIRONMENT                       = "development"
+  LOG_LEVEL                         = "debug"
+  LOG_FILE_PATH                     = "/app/logs/backend.log"
+  CORS_ORIGINS                      = "http://localhost:3000"
+  TZ                                = "UTC"
+  SUPABASE_URL                      = "https://your-project.supabase.co"
+  SUPABASE_JWKS_URL                 = "https://your-project.supabase.co/auth/v1/.well-known/jwks.json"
+  REDIS_URL                         = "redis://redis:6379/0"
+  AZURE_AI_FOUNDRY_ENDPOINT         = "https://your-ai-project.services.ai.azure.com/api/projects/your-ai-project"
+  AZURE_AI_FOUNDRY_OPENAI_ENDPOINT  = "https://your-openai-resource.openai.azure.com/openai/v1"
+  AZURE_CLAUDE_ENDPOINT             = "https://your-ai-project.services.ai.azure.com/anthropic/"
+  AZURE_CLAUDE_DEPLOYMENT_NAME      = "claude-sonnet"
+  AZURE_REALTIME_API_VERSION        = "2024-10-01-preview"
+  AZURE_CLASSIFIER_DEPLOYMENT_NAME  = "gpt-4o-mini"
+  AZURE_EMBEDDING_DEPLOYMENT_NAME   = "text-embedding-3-small"
+  AZURE_EMBEDDING_API_VERSION       = "2024-02-01"
+  AZURE_REALTIME_DEPLOYMENT_NAME    = ""
+  AZURE_GPT4O_REALTIME_ENDPOINT     = ""
+  AI_AGENT_ENABLED                  = "false"
+  AGENT_SYSTEM_PROMPT               = "You are the AI assistant for this portfolio website. Answer questions only from provided context. If the answer is unknown, say so. Keep responses concise and professional."
+  CHAT_HISTORY_MAX_TURNS            = "6"
+  VOICE_SESSION_MAX_SECONDS         = "300"
+  ADMIN_USERNAME                    = "admin"
+  JWT_ALGORITHM                     = "HS256"
+  ACCESS_TOKEN_EXPIRE_MINUTES       = "15"
+  REFRESH_TOKEN_EXPIRE_DAYS         = "7"
+  SMTP_HOST                         = "smtp.resend.com"
+  SMTP_PORT                         = "587"
+  SMTP_USER                         = "resend"
+  CONTACT_RECIPIENT_EMAIL           = "contact@example.com"
+  CONTACT_FROM_EMAIL                = "Portfolio Contact <contact@example.com>"
+  CONTACT_NOTIFY_EMAIL              = "notify@example.com"
+  EMAIL_TEMPLATES_DIR               = "/app/app/email_templates"
+  LINKEDIN_URL                      = "https://www.linkedin.com/in/your-profile"
+  GITHUB_URL                        = "https://github.com/your-username"
+  SITE_URL                          = "https://example.com"
+  ANALYTICS_DISPLAY_TIMEZONE        = "UTC"
+  CHAT_RATE_LIMIT_PER_MINUTE        = "10"
+  CONTACT_RATE_LIMIT_MAX            = "10"
+  CONTACT_RATE_LIMIT_WINDOW_SECONDS = "3600"
+  LOGIN_MAX_ATTEMPTS                = "5"
+  LOGIN_LOCKOUT_MINUTES             = "15"
+  RECAPTCHA_EXPECTED_HOSTNAMES      = "example.com,localhost"
+}
+
+# Optional overrides for frontend non-secret environment values.
+frontend_env = {
+  NEXT_PUBLIC_SITE_URL           = "https://example.com"
+  AI_AGENT_ENABLED               = "false"
+  LOG_LEVEL                      = "DEBUG"
+  CONTENT_REVALIDATE_TTL         = "60"
+  BACKEND_API_BASE_URL           = ""
+  NEXT_PUBLIC_RECAPTCHA_SITE_KEY = ""
+  SUPABASE_URL                   = "https://your-project.supabase.co"
+  NODE_ENV                       = "development"
+}
+
+# Shared between frontend and backend; generate once per environment.
+internal_service_token = ""
+
+# Keep secrets empty in committed files.
+backend_secrets = {
+  SUPABASE_SECRET_KEY      = ""
+  AZURE_AI_FOUNDRY_API_KEY = ""
+  ADMIN_PASSWORD_HASH      = ""
+  JWT_SECRET_KEY           = ""
+  SMTP_PASSWORD            = ""
+  ANALYTICS_IP_SALT        = ""
+  REVALIDATION_SECRET      = ""
+  RECAPTCHA_SECRET_KEY     = ""
+  IP_GEOLOCATION_API_KEY   = ""
+}
+
+frontend_secrets = {
+  REVALIDATION_SECRET = ""
+}
