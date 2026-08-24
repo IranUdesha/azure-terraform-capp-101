@@ -1,129 +1,110 @@
 
 # azure-terraform-capp-101
 
-This repository provisions Azure infrastructure for the azure-terraform-capp-101 project with Terraform. The current configuration creates a resource group, virtual network and subnets, a Log Analytics workspace, an Azure Container Apps environment, and Container Apps for backend, frontend, and Redis.
+Terraform project to deploy an Azure Container Apps environment with three containers:
 
-## Project architecture
+1. Backend app
+2. Frontend app
+3. Redis app (internal)
 
-The root module in `main.tf` composes the infrastructure in this order:
+This repository is focused on infrastructure provisioning and environment configuration. Application build and push pipelines are expected to be handled outside this repo.
 
-1. `modules/general` creates the resource group. The resource group is protected with `prevent_destroy = true`.
-2. `modules/network` creates the virtual network and each subnet supplied through `var.subnets`.
-3. The root module creates the Log Analytics workspace.
-4. The root module creates the Container Apps environment and connects it to the `capp-tier` subnet.
-5. The root module creates the Container App using the configured image, ingress, scaling, and revision settings.
+## What this project deploys
 
-Terraform state is stored remotely in the Azure Storage backend configured in `backend.tf`. Remote state allows engineers to share one state file and prevents state from being kept only on an individual workstation.
+The root module provisions:
 
-The `modules/con-app` directory exists as a module placeholder, but the current Container App resources are declared in the root `main.tf` and this module is not currently called.
+1. Resource Group via modules/general
+2. Virtual Network and subnets via modules/network
+3. Log Analytics Workspace
+4. Azure Container Apps Environment (connected to subnet capp-tier)
+5. Three Azure Container Apps:
+  - backend app (external ingress, TCP 8000)
+  - frontend app (external ingress, auto transport)
+  - redis app (internal only, TCP 6379)
 
-## Design decisions
+Resource creation order and runtime wiring are implemented in main.tf.
 
-### Explicit Azure resource provider registration
+## How it works
 
-The AzureRM provider sets `resource_provider_registrations = "none"` and explicitly lists only the providers currently needed by this project in `resource_providers_to_register`:
+### Runtime architecture
 
-- `Microsoft.App`
-- `Microsoft.OperationalInsights`
+- Backend and frontend container definitions come from capps_details in terraform.tfvars.
+- Redis is created as a dedicated internal container app named redis.
+- Backend receives REDIS_URL dynamically as redis://redis:6379/0.
+- Frontend receives BACKEND_API_BASE_URL dynamically as http://backend-app-name:8000.
 
-This is intentional. Terraform should register only the Azure resource providers required by the configuration, rather than automatically registering providers based on the provider's or HashiCorp's broader assumptions. Explicit registration reduces unexpected subscription changes, keeps the deployment's scope clear, and makes provider requirements reviewable. If a new Azure resource type is added, its provider must be added deliberately to this list after confirming that registration is approved for the target subscription.
+### Environment variables and secrets
 
-### Version constraints
+- Non-secret values are passed from backend_env and frontend_env.
+- Secret values are passed from backend_secrets and frontend_secrets.
+- Secret keys are transformed to Container Apps secret names (lowercase, underscore to hyphen).
+- Do not commit real secret values. Use local terraform.tfvars (gitignored) or CI secret injection.
 
-The AzureRM provider is constrained to `~> 4.1.0` and Terraform to `>= 1.1.0`. Keeping the provider version constrained avoids unreviewed provider behavior changes, while allowing compatible patch releases. Review and test any provider-version change before applying it to a shared environment.
+### State management
 
-### Remote state
+- Terraform state is configured to use Azure Blob Storage backend in backend.tf.
+- Backend resources must exist before terraform init runs.
+- Team members must use the same backend configuration to avoid state drift.
 
-The Azure Storage backend is used so state is shared and persists outside a local machine. The backend storage account, container, and state key are part of the deployment contract. Do not place secrets in `terraform.tfvars` or commit local state files.
+## Repository structure
 
-### Resource protection
-
-The resource group has `prevent_destroy = true` because destroying it would remove the entire environment. Network resources are currently destroyable, so changes to the VNet and subnets require particular care and should be reviewed with the impact on dependent resources in mind.
-
-### Current sample application settings
-
-The Container App currently uses `docker.io/library/nginx:latest`, allows external ingress, targets port `443`, and scales between zero and two replicas. These values make the repository useful as an infrastructure starting point, but they should be replaced or reviewed for the real application before production deployment. Pin production images to an immutable tag or digest and confirm that the container actually listens on the configured target port.
+- main.tf: root resources and container app runtime wiring
+- variables.tf: variable schema
+- outputs.tf: root outputs
+- providers.tf: provider and version constraints
+- backend.tf.example: backend template
+- terraform.tfvars.example: values template for a new environment
+- modules/general: resource group
+- modules/network: vnet and subnets
+- modules/con-app: currently not used by root module
 
 ## Prerequisites
 
-- Terraform `1.1.0` or later.
-- Azure CLI, if Azure CLI authentication is used.
-- An Azure subscription and permission to use the remote state storage account.
-- Access to the subscription identified by the backend configuration in `backend.tf`.
-- Approval to register `Microsoft.App` and `Microsoft.OperationalInsights`, if they are not already registered.
-- A working Azure authentication context using either a service principal or an interactive Azure CLI login.
+1. Terraform 1.1.0 or newer
+2. Azure CLI
+3. Azure subscription with permissions to:
+  - create/update resources in the target scope
+  - access backend storage container blobs
+  - register required providers if not already registered
+4. Existing backend storage resources for state (resource group, storage account, container)
 
-Before the first deployment, verify that the backend resource group, storage account, and `tfstates` container already exist. Backend initialization does not create those resources.
+## One-time setup for a new engineer
 
-## Required permissions
-
-The identity running Terraform needs:
-
-- Permission to read and write blobs in the backend container, such as `Storage Blob Data Contributor` scoped to the `tfstates` container or storage account.
-- Permission to read the subscription and resource group used by the deployment.
-- Permission to create, update, read, and delete the resources managed by this repository, normally provided by `Contributor` at the target resource-group or subscription scope.
-- Permission to register the required resource providers, specifically `Microsoft.App` and `Microsoft.OperationalInsights`, when they are not already registered. A subscription administrator can register them separately if the deployment identity should not have provider-registration permission.
-
-The identity does not need `Owner` unless your organization requires it for a separate administrative task. Terraform also does not assign Azure RBAC roles in the current configuration, so `User Access Administrator` is not required for these files.
-
-## Authentication options
-
-### Option A: Service Principal via environment variables
-
-Linux/macOS:
-
-```bash
-export ARM_CLIENT_ID="<client-id>"
-export ARM_CLIENT_SECRET="<client-secret>"
-export ARM_TENANT_ID="<tenant-id>"
-export ARM_SUBSCRIPTION_ID="<subscription-id>"
-```
-
-PowerShell:
+1. Clone the repository.
+2. Create local config files from templates:
 
 ```powershell
-Get-Content .env | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object {
-  $name, $value = $_ -split '=', 2
-  [Environment]::SetEnvironmentVariable($name.Trim(), $value.Trim(), "Process")
-}
+Copy-Item .\backend.tf.example .\backend.tf
+Copy-Item .\terraform.tfvars.example .\terraform.tfvars
 ```
 
-Validate:
+3. Edit backend.tf with your real backend state settings.
+4. Edit terraform.tfvars with environment-specific values.
+5. Keep backend.tf and terraform.tfvars local only (already covered by .gitignore).
 
-```powershell
-Get-ChildItem Env:ARM_*
-```
+## Authentication
 
-### Option B: Azure CLI login
+Use one of the following.
+
+### Option A: Azure CLI
 
 ```powershell
 az login
 az account set --subscription "<subscription-id>"
 ```
 
-For non-interactive automation, use a service principal or workload identity instead of a personal account. Never commit client secrets, certificates, or access keys.
-
-## First-time setup
-
-This repository commits only safe template files for local configuration. Before running Terraform for the first time, create local working files from templates:
+### Option B: Service principal environment variables
 
 ```powershell
-Copy-Item .\backend.tf.example .\backend.tf
-Copy-Item .\terraform.tfvars.example .\terraform.tfvars
-# Optional: use this comprehensive sample instead of terraform.tfvars.example
-# Copy-Item .\variables.tf.example .\terraform.tfvars
-Copy-Item .\.env.example .\.env
+$env:ARM_CLIENT_ID = "<client-id>"
+$env:ARM_CLIENT_SECRET = "<client-secret>"
+$env:ARM_TENANT_ID = "<tenant-id>"
+$env:ARM_SUBSCRIPTION_ID = "<subscription-id>"
 ```
 
-Then edit the local files with real values:
+## Deploy workflow
 
-- `backend.tf`: remote state subscription/resource group/storage details.
-- `terraform.tfvars`: environment names, network ranges, and all secret values.
-- `.env`: local authentication variables for service-principal based Terraform auth.
-
-## How to run
-
-Run these commands from the repository root:
+Run from repository root:
 
 ```powershell
 terraform fmt -recursive
@@ -133,36 +114,69 @@ terraform plan -var-file="terraform.tfvars"
 terraform apply -var-file="terraform.tfvars"
 ```
 
-Review the plan carefully before applying it. To remove resources later, use `terraform destroy -var-file="terraform.tfvars"`; the resource-group lifecycle rule prevents accidental destruction of the resource group and may require an intentional code change before the full environment can be removed.
+If you want a custom state key per environment, pass backend config during init:
 
-Useful commands:
+```powershell
+terraform init -backend-config="key=capp/dev.terraform.tfstate"
+```
+
+## Verify deployment
+
+1. Check Terraform outputs:
 
 ```powershell
 terraform output
-terraform state list
-terraform plan -var-file="terraform.tfvars" -out="plan.tfplan"
-terraform apply "plan.tfplan"
 ```
 
-## Configuration
+2. List created container apps:
 
-Deployment values are loaded from local `terraform.tfvars` and correspond to the variables in `variables.tf`, including resource naming, networking, app configuration, and secrets. Start from `terraform.tfvars.example` or `variables.tf.example`, then keep the real `terraform.tfvars` local and uncommitted.
+```powershell
+az containerapp list --resource-group "<resource-group-name>" --query "[].name" -o table
+```
 
-The main outputs are the resource group name, VNet details, subnet IDs, and Log Analytics workspace name.
+3. Get frontend FQDN:
 
-## Operational guidance
+```powershell
+az containerapp show --name "<frontend-app-name>" --resource-group "<resource-group-name>" --query "properties.configuration.ingress.fqdn" -o tsv
+```
 
-- Always run `terraform plan` and review changes before `apply`.
-- Use the remote backend consistently; do not run this project with a different local state file by accident.
-- Coordinate changes to shared state and avoid concurrent applies unless your backend and workflow explicitly support them.
-- Review subnet address ranges before changing them because dependent resources may become unreachable or require replacement.
-- Keep provider and container image versions pinned and update them through a reviewed change.
-- Store secrets in Azure Key Vault or the CI/CD secret store; do not add them to Terraform files or state unintentionally.
+## Updating apps
 
-## Known gaps to resolve before production
+### Update image tags
 
-- Replace the sample Nginx image and validate the application ingress target port.
-- Decide whether the Container App should use managed identity, secrets, custom domains, and TLS configuration.
-- Add CI validation and plan review, plus an approved apply workflow.
-- Confirm whether the backend should use Azure AD authentication and state locking requirements for the team's automation identity.
-- Add monitoring, alerting, backup/recovery expectations, and an environment-specific naming/tagging standard.
+1. Edit capps_details in terraform.tfvars.
+2. Run terraform plan and terraform apply.
+
+### Add or rotate secrets
+
+1. Add or change entries in backend_secrets or frontend_secrets in local terraform.tfvars.
+2. Keep key names stable when possible to avoid unnecessary churn.
+3. Apply Terraform.
+
+## Destroy behavior and safety
+
+- Resource group has prevent_destroy enabled in modules/general/main.tf.
+- Full destroy is intentionally blocked unless lifecycle protection is removed.
+- Be careful with subnet CIDR changes since they can force replacement of dependent resources.
+
+## Troubleshooting
+
+### terraform init fails with Azure auth errors
+
+Run az login first, then retry init.
+
+### terraform init fails for backend
+
+Confirm backend.tf values point to an existing storage account and container.
+
+### Plan shows unexpected changes
+
+1. Confirm correct subscription context in Azure CLI.
+2. Confirm you are using the shared remote backend.
+3. Run terraform state list to compare tracked resources.
+
+## Security notes
+
+- Never commit real secrets, tfstate files, or plan files.
+- Prefer secret injection from CI or a vault for production workflows.
+- Use immutable image tags or digests for production releases.
