@@ -79,8 +79,9 @@ resource "azurerm_container_app_environment" "con_app_env" {
 }
 
 
-# Deploy the container app 
+# Deploy the container apps 
 
+# Deploy Redis container app for caching
 resource "azurerm_container_app" "radis" {
   name = "redis"
 
@@ -127,16 +128,18 @@ resource "azurerm_container_app" "radis" {
   }
 }
 
+# Deploy the backend App
 resource "azurerm_container_app" "backend_app" {
-  name = var.backend_app_name
+  name = var.capps_details["backend_app"].name
 
   resource_group_name          = module.general.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.con_app_env.id
 
   revision_mode = "Single"
 
+  # Add secrets for the backend app, including the internal service token and other sensitive values.
   dynamic "secret" {
-    for_each = merge(var.backend_secrets, { INTERNAL_SERVICE_TOKEN = var.internal_service_token })
+    for_each = var.backend_secrets
     content {
       name  = replace(lower(secret.key), "_", "-")
       value = secret.value
@@ -147,10 +150,11 @@ resource "azurerm_container_app" "backend_app" {
     cooldown_period_in_seconds = 900
 
     container {
-      name   = var.backend_app_name
-      image  = "docker.io/iranudesha/portfolio-backend:v6"
-      cpu    = "0.5"
-      memory = "1.0Gi"
+      name   = var.capps_details["backend_app"].name
+      image  = var.capps_details["backend_app"].image
+      cpu    = var.capps_details["backend_app"].cpu
+      memory = var.capps_details["backend_app"].ram
+
 
       dynamic "env" {
         for_each = merge(var.backend_env, {
@@ -162,8 +166,9 @@ resource "azurerm_container_app" "backend_app" {
         }
       }
 
+      # Add secrets as environment variables for the backend app
       dynamic "env" {
-        for_each = merge(var.backend_secrets, { INTERNAL_SERVICE_TOKEN = var.internal_service_token })
+        for_each = var.backend_secrets
         content {
           name        = env.key
           secret_name = replace(lower(env.key), "_", "-")
@@ -178,7 +183,7 @@ resource "azurerm_container_app" "backend_app" {
   ingress {
     external_enabled = true
     transport        = "tcp"
-    target_port      = 8000
+    target_port      = var.capps_details["backend_app"].target_port
     exposed_port     = 8000
 
     traffic_weight {
@@ -190,8 +195,9 @@ resource "azurerm_container_app" "backend_app" {
   }
 }
 
+# Deploy the frontend App
 resource "azurerm_container_app" "frontend_app" {
-  name = var.frontend_app_name
+  name = var.capps_details["frontend_app"].name
 
   resource_group_name          = module.general.resource_group_name
   container_app_environment_id = azurerm_container_app_environment.con_app_env.id
@@ -199,7 +205,7 @@ resource "azurerm_container_app" "frontend_app" {
   revision_mode = "Single"
 
   dynamic "secret" {
-    for_each = merge(var.frontend_secrets, { INTERNAL_SERVICE_TOKEN = var.internal_service_token })
+    for_each = merge(var.frontend_secrets)
     content {
       name  = replace(lower(secret.key), "_", "-")
       value = secret.value
@@ -210,10 +216,10 @@ resource "azurerm_container_app" "frontend_app" {
     cooldown_period_in_seconds = 900
 
     container {
-      name   = var.frontend_app_name
-      image  = "docker.io/iranudesha/portfolio-frontend:v18"
-      cpu    = "0.5"
-      memory = "1.0Gi"
+      name   = var.capps_details["frontend_app"].name
+      image  = var.capps_details["frontend_app"].image
+      cpu    = var.capps_details["frontend_app"].cpu
+      memory = var.capps_details["frontend_app"].ram
 
       dynamic "env" {
         for_each = merge(var.frontend_env, {
@@ -225,7 +231,7 @@ resource "azurerm_container_app" "frontend_app" {
         }
       }
       dynamic "env" {
-        for_each = merge(var.frontend_secrets, { INTERNAL_SERVICE_TOKEN = var.internal_service_token })
+        for_each = merge(var.frontend_secrets)
         content {
           name        = env.key
           secret_name = replace(lower(env.key), "_", "-")
@@ -240,7 +246,7 @@ resource "azurerm_container_app" "frontend_app" {
   ingress {
     external_enabled = true
     transport        = "auto"
-    target_port      = 3000
+    target_port      = var.capps_details["frontend_app"].target_port
 
     traffic_weight {
       revision_suffix = "dev"
