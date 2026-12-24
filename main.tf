@@ -181,7 +181,7 @@ resource "azurerm_container_app" "backend_app" {
 
   }
   ingress {
-    external_enabled = true
+    external_enabled = false
     transport        = "tcp"
     target_port      = var.capps_details["backend_app"].target_port
     exposed_port     = 8000
