@@ -16,8 +16,9 @@ crash.*.log
 backend.tf
 !backend.tf.example
 
-# Keep local variable file out of source control
-variables.tf
+# Keep the local root variable file out of source control.
+# The leading slash matters: modules/*/variables.tf must be committed.
+/variables.tf
 !variables.tf.example
 
 # Local environment files
