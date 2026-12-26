@@ -7,7 +7,7 @@ resource "azurerm_resource_group" "rg" {
     Environment = var.environment_type
   }
 
-    lifecycle {
+  lifecycle {
     prevent_destroy = true
   }
 }

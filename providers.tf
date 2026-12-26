@@ -12,15 +12,15 @@ terraform {
 
 # Configure the Azure provider
 provider "azurerm" {
-    features {}
+  features {}
 
-    # Register Providers on the Subscription
-    resource_provider_registrations = "none" # set to 'none' to register only needed providers
-    resource_providers_to_register = [
-      "Microsoft.App",
-      "Microsoft.KeyVault",
-      "Microsoft.ManagedIdentity",
-      "Microsoft.OperationalInsights"
-    ]
-  }
+  # Register Providers on the Subscription
+  resource_provider_registrations = "none" # set to 'none' to register only needed providers
+  resource_providers_to_register = [
+    "Microsoft.App",
+    "Microsoft.KeyVault",
+    "Microsoft.ManagedIdentity",
+    "Microsoft.OperationalInsights"
+  ]
+}
 

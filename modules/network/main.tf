@@ -26,7 +26,7 @@ resource "azurerm_subnet" "subnets" {
   address_prefixes     = [each.value]
 
   dynamic "delegation" {
-    
+
     for_each = contains(keys(var.subnet_delegations), each.key) ? [var.subnet_delegations[each.key]] : []
 
     content {
