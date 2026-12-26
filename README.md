@@ -18,9 +18,12 @@ The root module provisions:
 3. Log Analytics Workspace
 4. Azure Container Apps Environment (connected to subnet capp-tier)
 5. Three Azure Container Apps:
-  - backend app (external ingress, TCP 8000)
+  - backend app (internal only, TCP 8000)
   - frontend app (external ingress, auto transport)
   - redis app (internal only, TCP 6379)
+6. A managed identity for the backend and one for the frontend, each allowed to read only its own Key Vault secrets
+
+The Key Vault itself is not created here. It must already exist.
 
 Resource creation order and runtime wiring are implemented in main.tf.
 
@@ -36,9 +39,10 @@ Resource creation order and runtime wiring are implemented in main.tf.
 ### Environment variables and secrets
 
 - Non-secret values are passed from backend_env and frontend_env.
-- Secret values are passed from backend_secrets and frontend_secrets.
-- Secret keys are transformed to Container Apps secret names (lowercase, underscore to hyphen).
-- Do not commit real secret values. Use local terraform.tfvars (gitignored) or CI secret injection.
+- Secret values are stored in an existing Azure Key Vault.
+- backend_key_vault_secrets and frontend_key_vault_secrets map each environment variable to a Key Vault secret name. They hold names only, never values.
+- Each app reads its secrets at runtime through its own managed identity, so the values do not enter terraform.tfvars, plan output or Terraform state.
+- State is still sensitive, because it contains the Log Analytics workspace keys. Keep access to the state storage account restricted.
 
 ### State management
 
@@ -49,7 +53,8 @@ Resource creation order and runtime wiring are implemented in main.tf.
 ## Repository structure
 
 - main.tf: root resources and container app runtime wiring
-- variables.tf: variable schema
+- key_vault.tf: Key Vault lookup, managed identities and secret access
+- variables.tf.example: variable schema, copied to variables.tf locally
 - outputs.tf: root outputs
 - providers.tf: provider and version constraints
 - backend.tf.example: backend template
@@ -66,7 +71,9 @@ Resource creation order and runtime wiring are implemented in main.tf.
   - create/update resources in the target scope
   - access backend storage container blobs
   - register required providers if not already registered
+  - create role assignments on the Key Vault (for example Role Based Access Control Administrator)
 4. Existing backend storage resources for state (resource group, storage account, container)
+5. Existing Key Vault that uses Azure RBAC for authorization and is reachable from the Container Apps environment
 
 ## One-time setup for a new engineer
 
@@ -75,12 +82,23 @@ Resource creation order and runtime wiring are implemented in main.tf.
 
 ```powershell
 Copy-Item .\backend.tf.example .\backend.tf
+Copy-Item .\variables.tf.example .\variables.tf
 Copy-Item .\terraform.tfvars.example .\terraform.tfvars
 ```
 
 3. Edit backend.tf with your real backend state settings.
-4. Edit terraform.tfvars with environment-specific values.
-5. Keep backend.tf and terraform.tfvars local only (already covered by .gitignore).
+4. Edit terraform.tfvars with environment-specific values, including key_vault_name and key_vault_resource_group_name.
+5. Keep backend.tf, variables.tf and terraform.tfvars local only (already covered by .gitignore). The variables.tf files inside modules are committed.
+6. Add the secrets to Key Vault as described below.
+
+### Add the secrets to Key Vault
+
+Sign in first (see Authentication). Your account needs the Key Vault Secrets Officer role on the vault. Every secret named in terraform.tfvars must exist before you run terraform apply. Repeat this for each one (needs PowerShell 7.1 or newer):
+
+```powershell
+$value = Read-Host "Secret value" -MaskInput
+az keyvault secret set --vault-name "<key-vault-name>" --name "jwt-secret-key" --value $value --output none
+```
 
 ## Authentication
 
@@ -149,9 +167,20 @@ az containerapp show --name "<frontend-app-name>" --resource-group "<resource-gr
 
 ### Add or rotate secrets
 
-1. Add or change entries in backend_secrets or frontend_secrets in local terraform.tfvars.
-2. Keep key names stable when possible to avoid unnecessary churn.
+To rotate a secret, set a new value in Key Vault under the same name. The references have no version, so Container Apps picks up the new version within 30 minutes and restarts the active revisions. No Terraform change is needed.
+
+To add a secret:
+
+1. Create it in Key Vault.
+2. Add its environment variable and secret name to backend_key_vault_secrets or frontend_key_vault_secrets in terraform.tfvars.
 3. Apply Terraform.
+
+### Move from the older backend_secrets and frontend_secrets variables
+
+1. Copy each value into Key Vault, then replace the old variables with the new maps in terraform.tfvars.
+2. Copy variables.tf.example over your local variables.tf again.
+3. Apply Terraform.
+4. Rotate the secrets. Earlier state versions and backups still contain the old values.
 
 ## Destroy behavior and safety
 
@@ -169,6 +198,12 @@ Run az login first, then retry init.
 
 Confirm backend.tf values point to an existing storage account and container.
 
+### Container app fails to read a Key Vault secret
+
+1. Confirm the secret exists in the vault under the exact name in terraform.tfvars.
+2. Confirm the vault uses Azure RBAC, not access policies, and that its firewall allows the Container Apps environment.
+3. On a first deployment, new role assignments can take a few minutes to take effect. Wait, then run terraform apply again.
+
 ### Plan shows unexpected changes
 
 1. Confirm correct subscription context in Azure CLI.
@@ -178,5 +213,5 @@ Confirm backend.tf values point to an existing storage account and container.
 ## Security notes
 
 - Never commit real secrets, tfstate files, or plan files.
-- Prefer secret injection from CI or a vault for production workflows.
+- Keep secret values in Key Vault. Do not read them with azurerm_key_vault_secret data sources, which would write them to state.
 - Use immutable image tags or digests for production releases.

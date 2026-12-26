@@ -137,12 +137,19 @@ resource "azurerm_container_app" "backend_app" {
 
   revision_mode = "Single"
 
-  # Add secrets for the backend app, including the internal service token and other sensitive values.
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.backend.id]
+  }
+
+  # Key Vault references, resolved at runtime by the app identity. The URIs have no
+  # version, so a rotated secret is picked up without a Terraform change.
   dynamic "secret" {
-    for_each = var.backend_secrets
+    for_each = var.backend_key_vault_secrets
     content {
-      name  = replace(lower(secret.key), "_", "-")
-      value = secret.value
+      name                = replace(lower(secret.key), "_", "-")
+      identity            = azurerm_user_assigned_identity.backend.id
+      key_vault_secret_id = "${local.key_vault_secrets_uri}/${secret.value}"
     }
   }
 
@@ -168,7 +175,7 @@ resource "azurerm_container_app" "backend_app" {
 
       # Add secrets as environment variables for the backend app
       dynamic "env" {
-        for_each = var.backend_secrets
+        for_each = var.backend_key_vault_secrets
         content {
           name        = env.key
           secret_name = replace(lower(env.key), "_", "-")
@@ -193,6 +200,9 @@ resource "azurerm_container_app" "backend_app" {
     }
 
   }
+
+  # The identity needs read access before the app resolves its secrets.
+  depends_on = [azurerm_role_assignment.backend_secret]
 }
 
 # Deploy the frontend App
@@ -204,11 +214,17 @@ resource "azurerm_container_app" "frontend_app" {
 
   revision_mode = "Single"
 
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.frontend.id]
+  }
+
   dynamic "secret" {
-    for_each = merge(var.frontend_secrets)
+    for_each = var.frontend_key_vault_secrets
     content {
-      name  = replace(lower(secret.key), "_", "-")
-      value = secret.value
+      name                = replace(lower(secret.key), "_", "-")
+      identity            = azurerm_user_assigned_identity.frontend.id
+      key_vault_secret_id = "${local.key_vault_secrets_uri}/${secret.value}"
     }
   }
 
@@ -231,7 +247,7 @@ resource "azurerm_container_app" "frontend_app" {
         }
       }
       dynamic "env" {
-        for_each = merge(var.frontend_secrets)
+        for_each = var.frontend_key_vault_secrets
         content {
           name        = env.key
           secret_name = replace(lower(env.key), "_", "-")
@@ -255,4 +271,7 @@ resource "azurerm_container_app" "frontend_app" {
     }
 
   }
+
+  # The identity needs read access before the app resolves its secrets.
+  depends_on = [azurerm_role_assignment.frontend_secret]
 }

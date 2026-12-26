@@ -34,30 +34,23 @@ capps_details = {
   }
 }
 
-# Secret values should be provided locally (gitignored) or via CI/CD secret variables.
-backend_secrets = {
-  SUPABASE_URL             = "https://<your-project>.supabase.co"
-  SUPABASE_JWKS_URL        = "https://<your-project>.supabase.co/auth/v1/.well-known/jwks.json"
-  SUPABASE_SECRET_KEY      = "<your-supabase-secret-key>"
+# Existing Key Vault that holds the secret values.
+key_vault_name                = "kv-<project>-dev"
+key_vault_resource_group_name = "rg-<project>-shared"
 
-  ADMIN_USERNAME           = "<your-admin-username>"
-  ADMIN_PASSWORD_HASH      = "<your-bcrypt-password-hash>"
-
-  JWT_SECRET_KEY           = "<your-jwt-secret-key>"
-  
-  SMTP_HOST                = "<your-smtp-host>"
-  SMTP_PORT                = "<your-smtp-port>"
-  SMTP_USER                = "<your-smtp-username>"
-  SMTP_PASSWORD            = "<your-smtp-password>"
-
-
-  # ANALYTICS_IP_SALT        = ""
-  REVALIDATION_SECRET      = "<your-revalidation-secret>"
-  INTERNAL_SERVICE_TOKEN   = "<your-internal-service-token>"
-
-  RECAPTCHA_SECRET_KEY     = "<your-recaptcha-secret-key>"
-
-  #IP_GEOLOCATION_API_KEY   = ""
+# Environment variable name => Key Vault secret name. Names only, never values.
+backend_key_vault_secrets = {
+  SUPABASE_SECRET_KEY    = "supabase-secret-key"
+  ADMIN_USERNAME         = "admin-username"
+  ADMIN_PASSWORD_HASH    = "admin-password-hash"
+  JWT_SECRET_KEY         = "jwt-secret-key"
+  SMTP_HOST              = "smtp-host"
+  SMTP_PORT              = "smtp-port"
+  SMTP_USER              = "smtp-user"
+  SMTP_PASSWORD          = "smtp-password"
+  REVALIDATION_SECRET    = "revalidation-secret"
+  INTERNAL_SERVICE_TOKEN = "internal-service-token"
+  RECAPTCHA_SECRET_KEY   = "recaptcha-secret-key"
 }
 
 # Optional overrides for backend non-secret environment values.
@@ -88,11 +81,10 @@ backend_env = {
   RECAPTCHA_EXPECTED_HOSTNAMES      = "localhost,example.com"
 }
 
-# Secret values for the frontend app, including the internal service token and other sensitive values.
-frontend_secrets = {
-  REVALIDATION_SECRET      = "<your-revalidation-secret>"
-  INTERNAL_SERVICE_TOKEN   = "<your-internal-service-token>"
-
+# Environment variable name => Key Vault secret name. Names only, never values.
+frontend_key_vault_secrets = {
+  REVALIDATION_SECRET    = "revalidation-secret"
+  INTERNAL_SERVICE_TOKEN = "internal-service-token"
 }
 
 # Optional overrides for frontend non-secret environment values.

@@ -18,6 +18,8 @@ provider "azurerm" {
     resource_provider_registrations = "none" # set to 'none' to register only needed providers
     resource_providers_to_register = [
       "Microsoft.App",
+      "Microsoft.KeyVault",
+      "Microsoft.ManagedIdentity",
       "Microsoft.OperationalInsights"
     ]
   }
